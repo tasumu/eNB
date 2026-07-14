@@ -65,10 +65,15 @@ Options:
   -C OPC, --opc=OPC     opc for Milenage (if not using option -u)
   -o PLMN, --operator=PLMN
                         Operator MCC+MNC
+  --up-ip=UP_IP         User Plane (S1-U/GTP-U) local IP address for C/U
+                        plane separation. If not set, -i is used for both
+                        planes
   
   ```
  
 Note: Gateway IP Address (option -g) is needed when the MME or SGW are not in the local LAN. With user plane activated, the default route points to a tunnel interface, so this Gateway IP Address is needed so that MME address and SGW address are also reachable (using /32 routes) using this IP as next-hop address. In case of multiple interfaces, this IP address must be in the same network as the source interface used for eNB address (option -i).
+
+Note: For control/user plane separation, use option --up-ip to set a dedicated local IP address for the user plane. The S1-U GTP-U socket is bound to that address and it is advertised as the transportLayerAddress in S1AP (unless overridden by --gtp-u for NAT scenarios), while the address given in option -i keeps serving the S1-MME SCTP control plane. Make sure the SGW address is reachable from the user plane interface (option -g only adds a /32 route towards the MME).
 
 
 Example usage fo eNB address - 172.16.168.130, and MME address - 172.16.168.8 (eNB and MME in the same LAN), and ttyUSB2:

@@ -2626,6 +2626,7 @@ def main():
     parser.add_option("--gtp-u", dest="gtp_u_ip", help="GTP-U address sent in S1AP. Used when eNB is behind NAT")
     parser.add_option("-A", "--apn", dest="apn", help="APN")
     parser.add_option("-n", "--netns", dest="netns", help="Name of network namespace for tun device")
+    parser.add_option("--up-ip", dest="up_ip", help="User Plane (S1-U/GTP-U) local IP address for C/U plane separation. If not set, -i is used for both planes")
 
     (options, args) = parser.parse_args()
     #Detect if no options set:
@@ -2751,11 +2752,15 @@ def main():
     
     # settting initial settings
     session_dict = session_dict_initialization(session_dict)
+    if options.up_ip is not None:
+        up_ip = options.up_ip
+    else:
+        up_ip = options.eNB_ip
     if options.gtp_u_ip is not None:
         session_dict['ENB-GTP-ADDRESS-INT'] = ip2int(options.gtp_u_ip)
     else:
-        session_dict['ENB-GTP-ADDRESS-INT'] = ip2int(options.eNB_ip)
-    session_dict['ENB-GTP-ADDRESS'] = socket.inet_aton(options.eNB_ip)
+        session_dict['ENB-GTP-ADDRESS-INT'] = ip2int(up_ip)
+    session_dict['ENB-GTP-ADDRESS'] = socket.inet_aton(up_ip)
 
 
     client.connect(server_address)
@@ -2764,7 +2769,7 @@ def main():
 
     s_gtpu = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     if options.gtp_kernel == False: 
-        s_gtpu.bind((options.eNB_ip, 2152))
+        s_gtpu.bind((up_ip, 2152))
     #for gtp-u
     dev = open_tun(1)
     #for s1ap
