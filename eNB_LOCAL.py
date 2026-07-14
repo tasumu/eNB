@@ -256,6 +256,15 @@ def return_plmn_s1ap(mccmnc):
     else:
         return b''
 
+def transport_layer_address_to_ipv4(transport_layer_address):
+    #S1AP TransportLayerAddress (BIT STRING) as a pycrate (int, bit length) tuple:
+    #32 bits = IPv4 only, 160 bits = IPv4 (first 32 bits) followed by IPv6.
+    #IPv6-only (128 bits) is not supported (GTP-U in this tool is IPv4 only).
+    addr_int, addr_bitlen = transport_layer_address
+    if addr_bitlen == 160:
+        addr_int >>= 128
+    return addr_int.to_bytes(4, byteorder='big')
+
 def return_plmn(mccmnc):
     mccmnc = str(mccmnc)
     print("Returning PLMN from: " + str(mccmnc))
@@ -1994,10 +2003,7 @@ def ProcessInitialContextSetupRequest(IEs, dic):
                     
                 position = dic['RAB-ID'].index(e_RAB_id)                
                 
-		#Retrieve ipv4 transportLayerAddress
-                ipv4_int = first_eRAB['transportLayerAddress'][0] >> 128
-
-                dic['SGW-GTP-ADDRESS'][position] = (ipv4_int).to_bytes(4, byteorder='big')
+                dic['SGW-GTP-ADDRESS'][position] = transport_layer_address_to_ipv4(first_eRAB['transportLayerAddress'])
                 dic['SGW-TEID'][position] = first_eRAB['gTP-TEID']
                 if 'nAS-PDU' in first_eRAB:
                     nas.append(first_eRAB['nAS-PDU'])
@@ -2087,7 +2093,7 @@ def ProcessERABSetupRequest(IEs, dic):
      
                 position = dic['RAB-ID'].index(e_RAB_id)
                                         
-                dic['SGW-GTP-ADDRESS'][position] = (first_eRAB['transportLayerAddress'][0]).to_bytes(4, byteorder='big')
+                dic['SGW-GTP-ADDRESS'][position] = transport_layer_address_to_ipv4(first_eRAB['transportLayerAddress'])
                 dic['SGW-TEID'][position] = first_eRAB['gTP-TEID']
                 if 'nAS-PDU' in first_eRAB:
                     nas.append(first_eRAB['nAS-PDU'])
