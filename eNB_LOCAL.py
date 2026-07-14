@@ -207,7 +207,11 @@ def session_dict_initialization(session_dict):
     session_dict['NBIOT-SESSION-TYPE'] = "NONE"
     session_dict['CPSR-TYPE'] = 0
 
+    session_dict.setdefault('NTN-TYPE', None)   # None (NTN disabled), 'leo', 'meo', 'geo' or 'othersat'
+    session_dict.setdefault('NTN-TAC-LIST', None)
+
     session_dict['UECONTEXTRELEASE-CSFB'] = False
+    session_dict['UECONTEXTRELEASE-NTN'] = False
     
     session_dict['PROCESS-PAGING'] = True
     session_dict['PCSCF-RESTORATION'] = False
@@ -591,6 +595,25 @@ def https_res_ck_ik(server, rand, autn):
 #                                                    NON UE RELATED PROCEDURES:                                                      #
 ######################################################################################################################################
 
+def nbiot_rat_type(dic):
+    #3GPP Rel-17 IoT NTN (TS 36.413): satellite RAT-Type values nbiot-leo/meo/geo/othersat
+    if dic['NTN-TYPE'] != None:
+        return 'nbiot-' + dic['NTN-TYPE']
+    return 'nbiot'
+
+
+def append_lte_ntn_tai_information(IEs, dic):
+    #3GPP Rel-17 IoT NTN (TS 36.413): LTE-NTN-TAI-Information (id 339) with the TAC list
+    #broadcast by the NTN cell, sent in InitialUEMessage and UplinkNASTransport
+    if dic['NTN-TYPE'] != None and dic['SESSION-TYPE'] == "NBIOT":
+        if dic['NTN-TAC-LIST'] != None:
+            tac_list = dic['NTN-TAC-LIST']
+        else:
+            tac_list = [dic['ENB-TAC-NBIOT']]
+        IEs.append({'id': 339, 'value': ('LTE-NTN-TAI-Information', {'servingPLMN': dic['ENB-PLMN'], 'tACList-In-LTE-NTN': tac_list, 'uE-Location-Derived-TAC': dic['ENB-TAC-NBIOT']}), 'criticality': 'ignore'})
+    return IEs
+
+
 def S1SetupRequest(dic):
 
     IEs = []
@@ -599,9 +622,9 @@ def S1SetupRequest(dic):
     if dic['S1-TYPE'] == "4G" :
         IEs.append({'id': 64, 'value': ('SupportedTAs', [{'tAC': dic['ENB-TAC1'], 'broadcastPLMNs': [dic['ENB-PLMN']]}, {'tAC': dic['ENB-TAC2'], 'broadcastPLMNs': [dic['ENB-PLMN']]}]), 'criticality': 'reject'})    
     elif dic['S1-TYPE'] == "NBIOT":
-        IEs.append({'id': 64, 'value': ('SupportedTAs', [{'tAC': dic['ENB-TAC-NBIOT'], 'broadcastPLMNs': [dic['ENB-PLMN']], 'iE-Extensions': [{'id':232, 'criticality': 'reject', 'extensionValue':('RAT-Type','nbiot')}]}]), 'criticality': 'reject'})        
+        IEs.append({'id': 64, 'value': ('SupportedTAs', [{'tAC': dic['ENB-TAC-NBIOT'], 'broadcastPLMNs': [dic['ENB-PLMN']], 'iE-Extensions': [{'id':232, 'criticality': 'reject', 'extensionValue':('RAT-Type',nbiot_rat_type(dic))}]}]), 'criticality': 'reject'})
     elif dic['S1-TYPE'] == "BOTH":
-        IEs.append({'id': 64, 'value': ('SupportedTAs', [{'tAC': dic['ENB-TAC'], 'broadcastPLMNs': [dic['ENB-PLMN']]}, {'tAC': dic['ENB-TAC-NBIOT'], 'broadcastPLMNs': [dic['ENB-PLMN']], 'iE-Extensions': [{'id':232, 'criticality': 'reject', 'extensionValue':('RAT-Type','nbiot')}]}]), 'criticality': 'reject'})        
+        IEs.append({'id': 64, 'value': ('SupportedTAs', [{'tAC': dic['ENB-TAC'], 'broadcastPLMNs': [dic['ENB-PLMN']]}, {'tAC': dic['ENB-TAC-NBIOT'], 'broadcastPLMNs': [dic['ENB-PLMN']], 'iE-Extensions': [{'id':232, 'criticality': 'reject', 'extensionValue':('RAT-Type',nbiot_rat_type(dic))}]}]), 'criticality': 'reject'})
     IEs.append({'id': 137, 'value': ('PagingDRX', 'v128'), 'criticality': 'ignore'})
     if dic['S1-TYPE'] == "NBIOT" or dic['S1-TYPE'] == "BOTH":
         IEs.append({'id': 234, 'value': ('NB-IoT-DefaultPagingDRX', 'v256'), 'criticality': 'ignore'})  
@@ -1801,6 +1824,7 @@ def InitialUEMessage(dic):
         IEs.append({'id': 96, 'value': ('S-TMSI', {'mMEC': dic['S-TMSI'][0:1], 'm-TMSI': dic['S-TMSI'][1:5]}), 'criticality': 'reject'})
 #    IEs.append({'id': 75, 'value': ('GUMMEI', {'pLMN-Identity': dic['ENB-PLMN'], 'mME-Group-ID': dic['MME-GROUP-ID'], 'mME-Code': dic['MME-CODE']}), 'criticality': 'reject'})
    
+    IEs = append_lte_ntn_tai_information(IEs, dic)
     val = ('initiatingMessage', {'procedureCode': 12, 'value': ('InitialUEMessage', {'protocolIEs': IEs}), 'criticality': 'ignore'})
     dic = eMENU.print_log(dic, "S1AP: sending InitialUEMessage")
     return val
@@ -1818,6 +1842,7 @@ def UplinkNASTransport(dic):
     elif dic['SESSION-TYPE'] == "NBIOT":        
         IEs.append({'id': 67, 'value': ('TAI', {'pLMNidentity': dic['ENB-PLMN'], 'tAC': dic['ENB-TAC-NBIOT']}), 'criticality': 'ignore'})
 
+    IEs = append_lte_ntn_tai_information(IEs, dic)
     val = ('initiatingMessage', {'procedureCode': 13, 'value': ('UplinkNASTransport', {'protocolIEs': IEs}), 'criticality': 'ignore'})
         
     dic = eMENU.print_log(dic, "S1AP: sending UplinkNASTransport")
@@ -1921,6 +1946,7 @@ def ProcessDownlinkNASTransport(IEs, dic):
                 IEs.append({'id': 67, 'value': ('TAI', {'pLMNidentity': dic['ENB-PLMN'], 'tAC': dic['ENB-TAC']}), 'criticality': 'ignore'})
             elif dic['SESSION-TYPE'] == "NBIOT":            
                 IEs.append({'id': 67, 'value': ('TAI', {'pLMNidentity': dic['ENB-PLMN'], 'tAC': dic['ENB-TAC-NBIOT']}), 'criticality': 'ignore'})
+            IEs = append_lte_ntn_tai_information(IEs, dic)
             val.append(('initiatingMessage', {'procedureCode': 13, 'value': ('UplinkNASTransport', {'protocolIEs': IEs}), 'criticality': 'ignore'}))
             dic = eMENU.print_log(dic, "S1AP: sending UplinkNASTransport")
         if dic['NAS-SMS-MT'] != None:
@@ -1933,6 +1959,7 @@ def ProcessDownlinkNASTransport(IEs, dic):
                 IEs.append({'id': 67, 'value': ('TAI', {'pLMNidentity': dic['ENB-PLMN'], 'tAC': dic['ENB-TAC']}), 'criticality': 'ignore'})
             elif dic['SESSION-TYPE'] == "NBIOT":            
                 IEs.append({'id': 67, 'value': ('TAI', {'pLMNidentity': dic['ENB-PLMN'], 'tAC': dic['ENB-TAC-NBIOT']}), 'criticality': 'ignore'})
+            IEs = append_lte_ntn_tai_information(IEs, dic)
             val.append(('initiatingMessage', {'procedureCode': 13, 'value': ('UplinkNASTransport', {'protocolIEs': IEs}), 'criticality': 'ignore'}))
             dic = eMENU.print_log(dic, "S1AP: sending UplinkNASTransport")        
             
@@ -2025,6 +2052,7 @@ def ProcessInitialContextSetupRequest(IEs, dic):
                 IEs.append({'id': 67, 'value': ('TAI', {'pLMNidentity': dic['ENB-PLMN'], 'tAC': dic['ENB-TAC']}), 'criticality': 'ignore'})
             elif dic['SESSION-TYPE'] == "NBIOT":            
                 IEs.append({'id': 67, 'value': ('TAI', {'pLMNidentity': dic['ENB-PLMN'], 'tAC': dic['ENB-TAC-NBIOT']}), 'criticality': 'ignore'})
+            IEs = append_lte_ntn_tai_information(IEs, dic)
             val.append(('initiatingMessage', {'procedureCode': 13, 'value': ('UplinkNASTransport', {'protocolIEs': IEs}), 'criticality': 'ignore'}))
       
             dic = eMENU.print_log(dic, "S1AP: sending UplinkNASTransport")
@@ -2112,6 +2140,7 @@ def ProcessERABSetupRequest(IEs, dic):
                 IEs.append({'id': 67, 'value': ('TAI', {'pLMNidentity': dic['ENB-PLMN'], 'tAC': dic['ENB-TAC']}), 'criticality': 'ignore'})
             elif dic['SESSION-TYPE'] == "NBIOT":              
                 IEs.append({'id': 67, 'value': ('TAI', {'pLMNidentity': dic['ENB-PLMN'], 'tAC': dic['ENB-TAC-NBIOT']}), 'criticality': 'ignore'})
+            IEs = append_lte_ntn_tai_information(IEs, dic)
             val.append(('initiatingMessage', {'procedureCode': 13, 'value': ('UplinkNASTransport', {'protocolIEs': IEs}), 'criticality': 'ignore'}))    
       
             dic = eMENU.print_log(dic, "S1AP: sending UplinkNASTransport")
@@ -2173,6 +2202,7 @@ def ProcessERABReleaseCommand(IEs, dic):
             IEs.append({'id': 67, 'value': ('TAI', {'pLMNidentity': dic['ENB-PLMN'], 'tAC': dic['ENB-TAC']}), 'criticality': 'ignore'})
         elif dic['SESSION-TYPE'] == "NBIOT":     
             IEs.append({'id': 67, 'value': ('TAI', {'pLMNidentity': dic['ENB-PLMN'], 'tAC': dic['ENB-TAC-NBIOT']}), 'criticality': 'ignore'})
+        IEs = append_lte_ntn_tai_information(IEs, dic)
         val2 = ('initiatingMessage', {'procedureCode': 13, 'value': ('UplinkNASTransport', {'protocolIEs': IEs}), 'criticality': 'ignore'})    
       
         dic = eMENU.print_log(dic, "S1AP: sending UplinkNASTransport")
@@ -2271,7 +2301,11 @@ def UEContextReleaseRequest(dic):
     IEs = []
     IEs.append({'id': 0, 'value': ('MME-UE-S1AP-ID', dic['MME-UE-S1AP-ID']), 'criticality': 'ignore'})
     IEs.append({'id': 8, 'value': ('ENB-UE-S1AP-ID', dic['ENB-UE-S1AP-ID']), 'criticality': 'ignore'})
-    if dic['UECONTEXTRELEASE-CSFB'] == False:
+    if dic['UECONTEXTRELEASE-NTN'] == True:
+        #3GPP Rel-17 IoT NTN (TS 36.413): release before an upcoming satellite coverage gap
+        IEs.append({'id': 2, 'value': ('Cause', ('radioNetwork', 'release-due-to-discontinuous-coverage')), 'criticality': 'ignore'})
+        dic['UECONTEXTRELEASE-NTN'] = False
+    elif dic['UECONTEXTRELEASE-CSFB'] == False:
         IEs.append({'id': 2, 'value': ('Cause', ('radioNetwork', 'user-inactivity')), 'criticality': 'ignore'})
     else:
         IEs.append({'id': 2, 'value': ('Cause', ('radioNetwork', 'cs-fallback-triggered')), 'criticality': 'ignore'})
@@ -2618,6 +2652,8 @@ def main():
     parser.add_option("-o", "--operator", dest="plmn", help="Operator MCC+MNC")
     parser.add_option("--tac1", dest="tac1", help="1st tracking area code")
     parser.add_option("--tac2", dest="tac2", help="2nd tracking area code")
+    parser.add_option("--ntn", dest="ntn", help="NB-IoT NTN satellite type (leo, meo, geo or othersat). Enables Rel-17 IoT NTN: satellite RAT-Type in S1SetupRequest and LTE-NTN-TAI-Information in InitialUEMessage/UplinkNASTransport for NB-IoT sessions")
+    parser.add_option("--ntn-tacs", dest="ntn_tacs", help="Comma-separated TACs (max 12) broadcast by the NTN cell, sent in LTE-NTN-TAI-Information. If not set, the NB-IoT TAC is used")
     parser.add_option("-Z", "--gtp-kernel", action="store_true", dest="gtp_kernel", help="Use GTP Kernel. Needs libgtpnl", default=False)
     parser.add_option("-S", "--maxseg", dest="maxseg", help="SCTP MAX_SEG (>463 bytes)")
     parser.add_option("--ue-radio-capability", dest="ueradiocapability", help="UERadioCapability in hex string")
@@ -2686,6 +2722,23 @@ def main():
         session_dict['ENB-TAC2'] = int(options.tac2).to_bytes(2, byteorder='big')
     else:
         session_dict['ENB-TAC2'] = None
+
+    if options.ntn is not None:
+        if options.ntn.lower() not in ('leo', 'meo', 'geo', 'othersat'):
+            print('Invalid --ntn value. Use leo, meo, geo or othersat. Exiting.')
+            exit(1)
+        session_dict['NTN-TYPE'] = options.ntn.lower()
+    else:
+        session_dict['NTN-TYPE'] = None
+
+    if options.ntn_tacs is not None:
+        ntn_tacs = [int(i).to_bytes(2, byteorder='big') for i in options.ntn_tacs.split(',')]
+        if len(ntn_tacs) > 12: #maxnoofTACsInNTN
+            print('Maximum of 12 TACs allowed in --ntn-tacs. Exiting.')
+            exit(1)
+        session_dict['NTN-TAC-LIST'] = ntn_tacs
+    else:
+        session_dict['NTN-TAC-LIST'] = None
 
     if options.plmn is not None:
         session_dict['PLMN'] = options.plmn
