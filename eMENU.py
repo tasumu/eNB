@@ -36,6 +36,7 @@ menu_list = [ '  0. Show current settings',     \
               ' 12. Set eNB-CellID/TAC',             \
               ' 13. Set P-CSCF Restoration Support',             \
               ' 14. Set Delivery Indication',        \
+              ' 17. Set NB-IoT NTN type',        \
               ' ',                              \
               ' 15. S1 Setup',          \
               ' 16. S1 Reset',          \
@@ -47,6 +48,7 @@ menu_list = [ '  0. Show current settings',     \
               ' 24. Service Request',           \
               ' 25. Release UE Context',        \
               ' 26. Send SMS',        \
+              ' 27. Release UE Context (disc. coverage)',        \
               ' 30. Control Plane Service Request',\
               ' 35. E-RAB ModificationIndication (5G)',\
               ' 36. Secondary RAT Data Usage Report (5G)',\
@@ -129,6 +131,7 @@ def ProcessMenu(PDU, client, session_dict, msg):
     elif msg == "0\n":
         session_dict = print_log(session_dict, "IMSI: " + str(session_dict['IMSI']) + " / IMEI: " + str(session_dict['IMEISV']))
         session_dict = print_log(session_dict, "S1 Setup type: " + session_dict['S1-TYPE'])
+        session_dict = print_log(session_dict, "NB-IoT NTN type: " + str(session_dict['NTN-TYPE']))
         session_dict = print_log(session_dict, "PLMN: " + str(session_dict['PLMN']))
         session_dict = print_log(session_dict, "eNB TACs: [" + str(int.from_bytes(session_dict['ENB-TAC1'], byteorder='big')) + ", " + str(int.from_bytes(session_dict['ENB-TAC2'], byteorder='big')) + "], NB-IoT TAC: " + str(int.from_bytes(session_dict['ENB-TAC2'], byteorder='big')) + ", ENB-ID: " + str(session_dict['ENB-ID']) + " Cell-ID: " + str(session_dict['ENB-ID']))
         session_dict = print_log(session_dict, "Attach Mobile Identity: " + session_dict['MOBILE-IDENTITY-TYPE'])
@@ -320,10 +323,23 @@ def ProcessMenu(PDU, client, session_dict, msg):
         elif session_dict['NAS-DELIVERY-INDICATION'] == 1:            
             session_dict['NAS-DELIVERY-INDICATION'] = 2
             session_dict = print_log(session_dict, "Send NAS Non-Delivery")            
-        elif session_dict['NAS-DELIVERY-INDICATION'] == 2:            
+        elif session_dict['NAS-DELIVERY-INDICATION'] == 2:
             session_dict['NAS-DELIVERY-INDICATION'] = 0
-            session_dict = print_log(session_dict, "Do not send NAS Delivery/Non-Delivery")             
-           
+            session_dict = print_log(session_dict, "Do not send NAS Delivery/Non-Delivery")
+
+    elif msg == "17\n":
+        if session_dict['NTN-TYPE'] == None:
+            session_dict['NTN-TYPE'] = "leo"
+        elif session_dict['NTN-TYPE'] == "leo":
+            session_dict['NTN-TYPE'] = "meo"
+        elif session_dict['NTN-TYPE'] == "meo":
+            session_dict['NTN-TYPE'] = "geo"
+        elif session_dict['NTN-TYPE'] == "geo":
+            session_dict['NTN-TYPE'] = "othersat"
+        elif session_dict['NTN-TYPE'] == "othersat":
+            session_dict['NTN-TYPE'] = None
+        session_dict = print_log(session_dict, "NB-IoT NTN type: " + str(session_dict['NTN-TYPE']))
+
     elif msg == "15\n":
         PDU.set_val(S1SetupRequest(session_dict))
         message = PDU.to_aper()
@@ -444,11 +460,19 @@ def ProcessMenu(PDU, client, session_dict, msg):
             client = set_stream(client, 1)
             bytes_sent = client.send(message)
 
-    elif msg == "26\n":               
-        if session_dict['STATE'] >1: 
+    elif msg == "26\n":
+        if session_dict['STATE'] >1:
             session_dict = ProcessUplinkNAS('uplink nas transport', session_dict)
             PDU.set_val(UplinkNASTransport(session_dict))
-            message = PDU.to_aper()    
+            message = PDU.to_aper()
+            client = set_stream(client, 1)
+            bytes_sent = client.send(message)
+
+    elif msg == "27\n":
+        if session_dict['STATE'] >1:
+            session_dict['UECONTEXTRELEASE-NTN'] = True
+            PDU.set_val(UEContextReleaseRequest(session_dict))
+            message = PDU.to_aper()
             client = set_stream(client, 1)
             bytes_sent = client.send(message)
 

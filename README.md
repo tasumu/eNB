@@ -68,6 +68,14 @@ Options:
   --up-ip=UP_IP         User Plane (S1-U/GTP-U) local IP address for C/U
                         plane separation. If not set, -i is used for both
                         planes
+  --ntn=NTN             NB-IoT NTN satellite type (leo, meo, geo or
+                        othersat). Enables Rel-17 IoT NTN: satellite RAT-Type
+                        in S1SetupRequest and LTE-NTN-TAI-Information in
+                        InitialUEMessage/UplinkNASTransport for NB-IoT
+                        sessions
+  --ntn-tacs=NTN_TACS   Comma-separated TACs (max 12) broadcast by the NTN
+                        cell, sent in LTE-NTN-TAI-Information. If not set,
+                        the NB-IoT TAC is used
   
   ```
  
@@ -108,6 +116,7 @@ The application supports currently the following options:
 - SMS Update type: Additional Update Type SMS Only: False or True
 - eNB Cell and TAC can change
 - P-CSCF Restoration Support capability
+- NB-IoT NTN type (3GPP Rel-17 IoT NTN): none, LEO, MEO, GEO or other satellite (menu option 17 or CLI option --ntn)
 
 In terms of procedures, the application supports the following ones:
 
@@ -128,6 +137,17 @@ In terms of procedures, the application supports the following ones:
 - Activate/Deactivate GTP-U for Control Plane
 - Activate/Deactivate Data over NAS
 - Set/Send Non-IP Packet
+- UE Context Release with cause "release-due-to-discontinuous-coverage" (NB-IoT NTN)
+
+### NB-IoT NTN (3GPP Release 17 IoT NTN)
+
+For S1 testing of NB-IoT over Non-Terrestrial Networks, the emulator implements the S1AP (TS 36.413) additions introduced in Release 17:
+
+- **Satellite RAT-Type in S1 Setup**: when the NTN type is set (option --ntn or menu option 17) and the S1 Setup type includes NB-IoT, the SupportedTAs RAT-Type extension advertises `nbiot-leo`, `nbiot-meo`, `nbiot-geo` or `nbiot-othersat` instead of `nbiot`. Note: the RAT-Type extension has criticality *reject*, so an MME without Rel-17 support may reject the S1 Setup.
+- **LTE-NTN-TAI-Information (IE 339)**: for NB-IoT sessions with NTN enabled, InitialUEMessage and UplinkNASTransport carry the serving PLMN, the list of TACs broadcast by the NTN cell (option --ntn-tacs, defaults to the NB-IoT TAC) and the UE-location-derived TAC.
+- **Discontinuous coverage release**: menu option 27 sends a UE Context Release Request with the new radioNetwork cause `release-due-to-discontinuous-coverage`, emulating an eNB releasing the UE before a satellite coverage gap.
+
+These changes require a pycrate version whose S1AP ASN.1 includes the Rel-17 definitions (the pycrate master referenced in requirements.txt does).
  
   
 You can also find more information in https://fabricioapps.blogspot.com/2020/07/mme-part-i-enb-emulator.html
